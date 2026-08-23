@@ -46,11 +46,13 @@ describe('lazy shaping matches HarfBuzz shaping of text+ZWJ', () => {
   }
 });
 
-describe('anchored stability invariant (per-segment placement model)', () => {
-  // Mirror the renderer's placement: glyphs sit at their cascade height above the
-  // baseline, except the molten (unsealed) run, which is shifted so its first base
-  // glyph stays where its pen started. Under this model, appending a letter may only
-  // disturb glyphs within two tokens of the append point.
+describe('shaped-frame locality invariant', () => {
+  // Documents the engine-frame property that keeps motion local: normalizing the
+  // molten run to its first base glyph, appending a letter may only disturb glyphs
+  // within two tokens of the append point (plus one rigid segment translation on a
+  // seal). The renderer now draws the raw pen-anchored frame with seal-segmented
+  // composition (src/render/compose.ts), so prefix motion is a smooth tweened rise —
+  // this invariant is what guarantees that rise is rigid rather than scrambled.
   const placed = (text: string) => {
     const chars = [...text];
     const amberFrom = activeStart(chars);

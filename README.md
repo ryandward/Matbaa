@@ -85,18 +85,18 @@ rendering flicker-free.
 Typing works three ways: physical keys through the QWERTY map, a real Arabic keyboard
 layout, or the on-screen keys.
 
-## Known open problems
+## Presentation model
 
-The engine is HarfBuzz-exact; the canvas *presentation model* is still being iterated:
-
-- The active segment is currently anchored at its first glyph (descending tail). The
-  intended model is **pen-anchored**: the caret holds the generative pen point on the
-  input line and earlier glyphs sequentially rise above it as the chain grows.
-- Placement should be *measured* from the font's GPOS cursive entry/exit anchors
-  (already parsed in `src/otl/gpos.ts`) rather than inferred from glyph y-offsets —
-  the دلك/ىلك ambiguity and deep-cascade caret drift both trace to this.
-
-See `docs/superpowers/specs/2026-08-23-lazy-arabic-ime-design.md` for the full list.
+- **Pen-anchored raw frame**: the shaped output roots each cursive chain's newest
+  glyph at dy 0, so drawing it raw puts the caret on the input line while earlier
+  glyphs rise (tweened) as the cascade grows.
+- **Seal segments are shaping boundaries while molten** (`src/render/compose.ts`):
+  sealed segments are frozen HarfBuzz-exact runs; cross-seal interactions (kern
+  tucks + cascade elevation) arrive together at commit, carried by the settle.
+  Without this, the tuck applies immediately while its elevation is deferred —
+  measured as a real 41.5 px² ink crossing between a sealed dal and the next lam.
+  Committed words remain a single untouched HarfBuzz-exact run
+  (`tests/seal-composition.test.ts`).
 
 ## Font
 

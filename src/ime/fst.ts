@@ -49,3 +49,25 @@ export function activeStart(tokens: readonly string[]): number {
   }
   return 0;
 }
+
+/**
+ * Split a word into its seal segments: each terminator letter closes the segment
+ * it ends. While the word is uncommitted only the final segment is molten; every
+ * earlier segment is sealed — and sealed means *frozen*, so no shaping rule may
+ * reach across a segment edge until the word commits.
+ */
+export function sealSegments(tokens: readonly string[]): { letters: string[]; start: number }[] {
+  const out: { letters: string[]; start: number }[] = [];
+  let letters: string[] = [];
+  let start = 0;
+  tokens.forEach((ch, i) => {
+    if (letters.length === 0) start = i;
+    letters.push(ch);
+    if (isTerminator(ch)) {
+      out.push({ letters, start });
+      letters = [];
+    }
+  });
+  if (letters.length) out.push({ letters, start });
+  return out;
+}

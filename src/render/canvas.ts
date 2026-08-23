@@ -1,5 +1,5 @@
-import { resolveBuffer } from '../ime/fst';
 import type { RuqaaShaper, ShapedGlyph } from '../otl/shaper';
+import { shapeWordRuns } from './compose';
 import { flowWords, splitParagraphs } from './layout';
 
 const INK = { r: 0xea, g: 0xe1, b: 0xce };
@@ -109,8 +109,7 @@ export class PressRenderer {
     const key = `${committed ? 'c' : 'a'}:${word.join('')}`;
     let shaped = this.cache.get(key);
     if (!shaped) {
-      const forms = resolveBuffer(word, committed).map((t) => t.form);
-      const glyphs = this.shaper.shape(word.join(''), forms);
+      const glyphs = shapeWordRuns(this.shaper, word, committed);
       const totalAdvance = glyphs.reduce((s, g) => s + g.xAdvance, 0);
       shaped = { glyphs, totalAdvance };
       if (this.cache.size > 400) this.cache.clear();
@@ -263,19 +262,10 @@ export class PressRenderer {
     const { glyphs } = shaped;
     const occ = new Map<number, number>();
 
-    // The live segment hangs from where its pen started: pin its first base glyph's
-    // cascade height so appends descend instead of lifting the whole chain. When the
-    // segment restarts mid-word after a seal, drop it a little further — the pen-lift
-    // cue that keeps an unjoined restart (دلك) from reading as a joined one (ىلك).
-    let moltenShift = 0;
-    for (let k = glyphs.length - 1; k >= 0; k--) {
-      const g = glyphs[k]!;
-      if (g.cluster >= opts.amberFrom && !this.shaper.isMark(g.gid)) {
-        moltenShift = g.yOffset * opts.scale;
-        if (opts.amberFrom > 0) moltenShift += FONT_PX * 0.12;
-        break;
-      }
-    }
+    // One rigid frame: every cursive chain roots its newest glyph at dy=0, so the
+    // shaped output is already pen-anchored — the caret rides the input line and
+    // earlier glyphs climb as the cascade grows. No per-segment shifts: the font's
+    // kern and cursive geometry are co-designed and must share one frame.
 
     let caretY = opts.baseY;
     let tickX: number | null = null;
@@ -287,7 +277,7 @@ export class PressRenderer {
       if (molten && tickX === null) tickX = cursor;
       cursor -= g.xAdvance * opts.scale;
       let x = cursor + g.xOffset * opts.scale;
-      let y = opts.baseY - g.yOffset * opts.scale + (molten ? moltenShift : 0);
+      let y = opts.baseY - g.yOffset * opts.scale;
       let alpha = 1;
       if (opts.tweenPrefix && !this.reducedMotion) {
         const n = occ.get(g.cluster) ?? 0;
@@ -318,8 +308,7 @@ export class PressRenderer {
     for (let k = 0; k < glyphs.length; k++) {
       const g = glyphs[k]!;
       if (!this.shaper.isMark(g.gid)) {
-        const molten = g.cluster >= opts.amberFrom;
-        caretY = opts.baseY - g.yOffset * opts.scale + (molten ? moltenShift : 0);
+        caretY = opts.baseY - g.yOffset * opts.scale;
         break;
       }
     }

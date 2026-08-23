@@ -91,21 +91,25 @@ the tail "refuses to close its left link" — `lazyOpen`.
 Harakat/diacritic input, jalt/stylistic sets, locl langsys, Latin text, bidi mixing,
 text selection/cursor movement within the word, IME candidate windows.
 
-## Open problems for the next session (user feedback, 2026-08-23)
+## Presentation model v2 (adopted from external review, 2026-08-23)
 
-The shaping engine is oracle-exact; the open problems are in the *presentation model*:
+The first-glyph-pinned model (active word hanging below the baseline, plus a fixed
+pen-lift drop for the دلك ambiguity) was replaced after review:
 
-1. **Pen-anchored rendering, not first-glyph-anchored.** Current model pins the live
-   segment's first glyph and lets the tail descend below the baseline. The user wants
-   the inverse: the caret stays at the *generative* pen point (fixed at the input
-   line) and previously typed glyphs **sequentially rise** above it as the chain
-   grows — the cascade builds upward behind a stationary pen.
-2. **Measure, don't infer.** Both the دلك-reads-as-ىلك ambiguity and the deep-cascade
-   (حجيج-style) placement issues stem from not measuring where the *actual pen point*
-   of each glyph is. The font carries this data — GPOS cursive entry/exit anchors
-   (already parsed in `src/otl/gpos.ts`) give the exact connection geometry per glyph.
-   The renderer should compute caret and segment placement from those measured anchor
-   points instead of heuristics (first-non-mark `yOffset`, fixed pen-lift drops).
-   This is font-specific by design.
-3. The interim pen-lift drop (FONT_PX * 0.12) added for the دلك ambiguity is a
-   stopgap and should be replaced by the measured model above.
+1. **Pen-anchored raw frame.** The shaped output is already pen-anchored: every
+   cursive chain roots its newest glyph at dy 0, so drawing the raw frame puts the
+   caret on the input line and previously typed glyphs *rise* as the cascade grows
+   (tweened). No per-segment shifts — the font's kern and cursive geometry are
+   co-designed and must share one frame.
+2. **Seal segments are shaping boundaries while molten** (`src/render/compose.ts`).
+   In a single lazy run, contextual kerning reaches across a seal immediately (the
+   dal in دل+lams is tucked −146 units) while the elevation justifying the tuck is
+   deferred — measured as a real 41.5 px² ink crossing at 72px. Shaping each seal
+   segment as its own run freezes sealed geometry (dal keeps its isolated cell;
+   crossing → tangent 0.5 px²) and every cross-seal interaction arrives *together*
+   at commit, carried by the settle animation. Committed words remain one untouched
+   HarfBuzz-exact run. Regression: `tests/seal-composition.test.ts` (each molten
+   segment bit-exact against its own oracle; unsealed words unchanged vs HB+ZWJ).
+3. Diagnostic probes and SVG preview generators for this geometry live in
+   `tests/probe*.test.ts`, `tests/render-preview.test.ts`, `tests/preview2.test.ts`
+   (output under `tests/__preview__/`, gitignored).
