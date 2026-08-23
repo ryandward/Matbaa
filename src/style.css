@@ -1,0 +1,366 @@
+:root {
+  --bg: #1b1813;
+  --surface: #232019;
+  --surface-2: #2a2620;
+  --line: #38332a;
+  --ink: #eae1ce;
+  --muted: #8d8371;
+  --amber: #e5a94f;
+  --amber-dim: rgba(229, 169, 79, 0.14);
+  --paper: #efe6d1;
+  --paper-ink: #211b12;
+  --danger: #b4553c;
+  --display: 'Space Grotesk', system-ui, sans-serif;
+  --mono: 'DM Mono', ui-monospace, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--display);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 20px 32px;
+}
+
+.masthead {
+  width: min(1060px, 100%);
+  padding: 26px 4px 18px;
+  display: flex;
+  align-items: baseline;
+  gap: 28px;
+  flex-wrap: wrap;
+}
+
+.wordmark {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+
+.wordmark-latin {
+  font-weight: 700;
+  font-size: 26px;
+  letter-spacing: 0.34em;
+}
+
+.wordmark-arabic {
+  font-family: 'Aref Ruqaa', serif;
+  font-size: 30px;
+  color: var(--amber);
+  line-height: 1;
+}
+
+.thesis {
+  margin: 0;
+  max-width: 56ch;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.thesis em {
+  color: var(--amber);
+  font-style: normal;
+}
+
+main {
+  width: min(1060px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.press {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.press-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+
+.press-name {
+  text-transform: uppercase;
+  letter-spacing: 0.22em;
+  font-weight: 500;
+}
+
+.press-eager .press-name {
+  color: var(--muted);
+}
+
+.press-lazy .press-name {
+  color: var(--amber);
+}
+
+.press-engine {
+  color: var(--muted);
+}
+
+.eager-paper {
+  display: block;
+  width: 100%;
+  height: 182px;
+  border: 0;
+  resize: none;
+  background: var(--paper);
+  color: var(--paper-ink);
+  font-family: 'Aref Ruqaa', serif;
+  font-size: 52px;
+  line-height: 2.6;
+  padding: 10px 30px 24px;
+}
+
+.eager-paper {
+  /* A mirror, not an input: keep focus (and swallowed keystrokes) away from it. */
+  pointer-events: none;
+}
+
+.eager-paper:focus {
+  outline: none;
+}
+
+#lazy-pane {
+  display: block;
+  width: 100%;
+  height: 300px;
+  background:
+    radial-gradient(ellipse at 75% 20%, rgba(229, 169, 79, 0.05), transparent 55%),
+    var(--surface);
+}
+
+.bench {
+  display: grid;
+  grid-template-columns: minmax(340px, 1fr) minmax(300px, 0.9fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.keyboard {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.kb-row {
+  display: flex;
+  gap: 5px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.kb-key {
+  font-family: 'Aref Ruqaa', serif;
+  font-size: 18px;
+  line-height: 1;
+  min-width: 37px;
+  padding: 8px 6px 11px;
+  background: var(--surface-2);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.kb-key:hover {
+  border-color: var(--amber);
+  color: var(--amber);
+}
+
+.kb-key:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 1px;
+}
+
+.kb-key:active {
+  background: var(--amber-dim);
+}
+
+.kb-controls .kb-key {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  padding: 10px 12px;
+}
+
+.kb-space {
+  flex: 1;
+  max-width: 240px;
+  color: var(--amber);
+}
+
+.kb-danger:hover {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.debug {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px 16px;
+  background: var(--surface);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.dbg-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.dbg-title {
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.badge {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  padding: 3px 8px;
+  border-radius: 20px;
+  border: 1px solid;
+}
+
+.badge.molten {
+  color: var(--amber);
+  border-color: var(--amber);
+  background: var(--amber-dim);
+}
+
+.badge.cooled {
+  color: var(--muted);
+  border-color: var(--line);
+}
+
+.dbg-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 12px;
+}
+
+.dbg-table th {
+  text-align: left;
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  padding: 4px 8px 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.dbg-table td {
+  padding: 5px 8px 5px 0;
+  border-bottom: 1px solid rgba(56, 51, 42, 0.5);
+  vertical-align: middle;
+}
+
+.dbg-table .glyph {
+  font-family: 'Aref Ruqaa', serif;
+  font-size: 24px;
+  line-height: 1;
+}
+
+.dbg-table .name {
+  color: var(--muted);
+}
+
+.dbg-table .links {
+  letter-spacing: 0.1em;
+}
+
+.dbg-table .form.lazy {
+  color: var(--amber);
+}
+
+.dbg-empty {
+  color: var(--muted);
+  padding: 10px 0;
+}
+
+.dbg-facts {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.dbg-facts div {
+  display: flex;
+  gap: 10px;
+}
+
+.dbg-facts dt {
+  color: var(--muted);
+  min-width: 110px;
+}
+
+.dbg-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.dbg-facts .hot {
+  color: var(--amber);
+}
+
+.dbg-facts .ok {
+  color: var(--muted);
+}
+
+.status {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+  margin: 18px 0 0;
+}
+
+.status.error {
+  color: var(--danger);
+}
+
+.colophon {
+  width: min(1060px, 100%);
+  margin-top: 26px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--muted);
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+
+@media (max-width: 780px) {
+  .bench {
+    grid-template-columns: 1fr;
+  }
+
+  .eager-paper {
+    font-size: 42px;
+    height: 140px;
+  }
+}

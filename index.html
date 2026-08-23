@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Matbaa — lazy-evaluated Ruqaa press</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231b1813'/%3E%3Ctext x='16' y='23' font-size='19' text-anchor='middle' fill='%23e5a94f'%3E%D9%85%3C/text%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=DM+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <header class="masthead">
+      <div class="wordmark">
+        <span class="wordmark-latin">MATBAA</span>
+        <span class="wordmark-arabic" lang="ar">مطبعة</span>
+      </div>
+      <p class="thesis">
+        Two presses, one keystream. The top press re-casts the whole word on every keystroke —
+        the tail snaps shut and the cascade re-anchors. The bottom press keeps the last letter
+        <em>molten</em> until you commit: space, enter, or a letter that cannot connect leftward.
+      </p>
+    </header>
+
+    <main>
+      <section class="press press-eager">
+        <div class="press-label">
+          <span class="press-name">eager press</span>
+          <span class="press-engine">browser text engine · shapes on every keystroke</span>
+        </div>
+        <textarea
+          id="eager-pane"
+          class="eager-paper"
+          dir="rtl"
+          lang="ar"
+          readonly
+          tabindex="-1"
+          spellcheck="false"
+          aria-label="Eager browser rendering of the typed text"
+          placeholder="…"
+        ></textarea>
+      </section>
+
+      <section class="press press-lazy">
+        <div class="press-label">
+          <span class="press-name">lazy press</span>
+          <span class="press-engine">FST engine · the tail stays open until commit</span>
+        </div>
+        <canvas id="lazy-pane" aria-label="Lazy-evaluated canvas rendering of the typed text"></canvas>
+      </section>
+
+      <section class="bench">
+        <div id="keyboard" class="keyboard" aria-label="On-screen Arabic keyboard"></div>
+        <aside id="debug" class="debug" aria-live="polite"></aside>
+      </section>
+    </main>
+
+    <p id="status" class="status">heating the type metal — loading Aref Ruqaa…</p>
+
+    <footer class="colophon">
+      Aref Ruqaa by Abdullah Aref &amp; Khaled Hosny (OFL) · shaping engine speaks GSUB/GPOS
+      directly — no browser text layout touches the canvas
+    </footer>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
