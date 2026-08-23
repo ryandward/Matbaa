@@ -1,3 +1,4 @@
+import { LOOKUP_FLAG_USE_MARK_FILTERING_SET } from './gdef';
 import {
   Anchor,
   ClassDef,
@@ -179,7 +180,7 @@ function parseLookup(r: Reader, lookupOffset: number): GposLookup {
   const flag = lr.u16();
   const subtableCount = lr.u16();
   let subtableOffsets = lr.u16List(subtableCount).map((o) => lookupOffset + o);
-  const markFilteringSet = flag & 0x0010 ? lr.u16() : undefined;
+  const markFilteringSet = flag & LOOKUP_FLAG_USE_MARK_FILTERING_SET ? lr.u16() : undefined;
 
   if (type === 9) {
     const resolved: number[] = [];

@@ -4,6 +4,13 @@ export const GLYPH_CLASS_BASE = 1;
 export const GLYPH_CLASS_LIGATURE = 2;
 export const GLYPH_CLASS_MARK = 3;
 
+/* OpenType lookupFlag bits (Spec). */
+const LOOKUP_FLAG_IGNORE_BASE_GLYPHS = 0x0002;
+const LOOKUP_FLAG_IGNORE_LIGATURES = 0x0004;
+const LOOKUP_FLAG_IGNORE_MARKS = 0x0008;
+export const LOOKUP_FLAG_USE_MARK_FILTERING_SET = 0x0010;
+const LOOKUP_FLAG_MARK_ATTACHMENT_TYPE_SHIFT = 8;
+
 export class GdefTable {
   private constructor(
     private readonly glyphClasses: ClassDef | null,
@@ -58,14 +65,14 @@ export class GdefTable {
   /** True when `gid` must be skipped while matching/positioning under `lookupFlag`. */
   shouldSkip(gid: number, lookupFlag: number, markFilteringSet: number | undefined): boolean {
     const cls = this.glyphClass(gid);
-    if (lookupFlag & 0x0002 && cls === GLYPH_CLASS_BASE) return true;
-    if (lookupFlag & 0x0004 && cls === GLYPH_CLASS_LIGATURE) return true;
+    if (lookupFlag & LOOKUP_FLAG_IGNORE_BASE_GLYPHS && cls === GLYPH_CLASS_BASE) return true;
+    if (lookupFlag & LOOKUP_FLAG_IGNORE_LIGATURES && cls === GLYPH_CLASS_LIGATURE) return true;
     if (cls === GLYPH_CLASS_MARK) {
-      if (lookupFlag & 0x0008) return true;
-      if (lookupFlag & 0x0010 && markFilteringSet !== undefined) {
+      if (lookupFlag & LOOKUP_FLAG_IGNORE_MARKS) return true;
+      if (lookupFlag & LOOKUP_FLAG_USE_MARK_FILTERING_SET && markFilteringSet !== undefined) {
         return !this.markSetCovers(markFilteringSet, gid);
       }
-      const attachType = lookupFlag >> 8;
+      const attachType = lookupFlag >> LOOKUP_FLAG_MARK_ATTACHMENT_TYPE_SHIFT;
       if (attachType !== 0 && this.markAttachClass(gid) !== attachType) return true;
     }
     return false;

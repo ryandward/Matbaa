@@ -124,7 +124,8 @@ main {
   color: var(--paper-ink);
   font-family: 'Aref Ruqaa', serif;
   font-size: 52px;
-  line-height: 2.6;
+  /* line-height is set from the font's derived metrics in main.ts (one rule for
+     both presses); no hand-written value here. */
   padding: 10px 30px 24px;
 }
 

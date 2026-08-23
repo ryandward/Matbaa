@@ -1,20 +1,56 @@
 import type { RuqaaShaper, ShapedGlyph } from '../otl/shaper';
 import { shapeWordRuns } from './compose';
 import { flowWords, splitParagraphs } from './layout';
+import { deriveMetrics, type PressMetrics } from './metrics';
 
-const INK = { r: 0xea, g: 0xe1, b: 0xce };
-const AMBER = { r: 0xe5, g: 0xa9, b: 0x4f };
-const GUIDE = 'rgba(234, 225, 206, 0.07)';
-const ANCHOR_TICK = 'rgba(229, 169, 79, 0.8)';
+/* ---- Aesthetic quarantine (see PROVENANCE.md): taste, never measurement. ---- */
 
-const FONT_PX = 72;
-const MARGIN = 30;
-const LINE_HEIGHT = FONT_PX * 2.1;
-const FIRST_BASELINE = MARGIN + FONT_PX * 1.5;
-const MIN_CANVAS_PX = 300;
-const COOL_MS = 260;
-const TWEEN_MS = 170;
-const ENTRANCE_MS = 150;
+/** Colors and glow. No geometric claims. */
+const PALETTE = {
+  ink: { r: 0xea, g: 0xe1, b: 0xce },
+  amber: { r: 0xe5, g: 0xa9, b: 0x4f },
+  guide: 'rgba(234, 225, 206, 0.07)',
+  anchorTick: 'rgba(229, 169, 79, 0.8)',
+  glow: 'rgba(229, 169, 79, 0.35)',
+  glowBlurPx: 14,
+  hint: 'rgba(141, 131, 113, 0.8)',
+};
+
+/** Animation timing and easing. Transient states only: every tween converges to the
+ *  rigid shaped frame, so settled geometry is never touched (Law 2). */
+const MOTION = {
+  coolMs: 260,
+  tweenMs: 170,
+  entranceMs: 150,
+  /** Drop-in distance for newborn glyphs — a transient, not a layout offset. */
+  entranceDropPx: 12,
+  /** Below this, a target change is jitter, not movement worth re-tweening. */
+  targetEpsilonPx: 0.25,
+  /** easeOutBack overshoot — softened from Penner's standard c1 = 1.70158 (10%
+   *  overshoot) to ≈5% for a subtler settle. Aesthetic choice, no standard claimed;
+   *  easeOutBack(1) = 1 for any c1, so tweens land exactly on the rigid frame. */
+  easeBackOvershoot: 1.20158,
+  caretPulsePeriodMs: 480,
+  caretPulseFloor: 0.55,
+  caretPulseAmplitude: 0.45,
+};
+
+/** UI chrome: display size, margins, decorations. */
+const CHROME = {
+  /** Display size choice; every geometric px value derives from font units × this. */
+  fontPx: 72,
+  marginPx: 30,
+  /** Matches the stylesheet's #lazy-pane base height. */
+  minCanvasPx: 300,
+  shapeCacheCap: 400,
+  caretWidthPx: 3,
+  tickTopPx: 6,
+  tickBottomPx: 16,
+  tickWidthPx: 1.5,
+  guideDash: [1, 5] as const,
+  hintArabicPx: 26,
+  hintMonoPx: 12,
+};
 
 interface ShapedWord {
   glyphs: ShapedGlyph[]; // visual order
@@ -46,6 +82,7 @@ export interface PressState {
 
 export class PressRenderer {
   private readonly ctx: CanvasRenderingContext2D;
+  private readonly m: PressMetrics;
   private readonly cache = new Map<string, ShapedWord>();
   private readonly tweens = new Map<string, GlyphTween>();
   private readonly frameTouched = new Set<string>();
@@ -61,6 +98,7 @@ export class PressRenderer {
     private readonly getState: () => PressState,
   ) {
     this.ctx = canvas.getContext('2d')!;
+    this.m = deriveMetrics(shaper.font, CHROME.fontPx, CHROME.marginPx, shaper.spaceAdvanceUnits());
     new ResizeObserver(() => this.resize()).observe(canvas);
     this.resize();
   }
@@ -112,7 +150,7 @@ export class PressRenderer {
       const glyphs = shapeWordRuns(this.shaper, word, committed);
       const totalAdvance = glyphs.reduce((s, g) => s + g.xAdvance, 0);
       shaped = { glyphs, totalAdvance };
-      if (this.cache.size > 400) this.cache.clear();
+      if (this.cache.size > CHROME.shapeCacheCap) this.cache.clear();
       this.cache.set(key, shaped);
     }
     return shaped;
@@ -124,8 +162,7 @@ export class PressRenderer {
     const ctx = this.ctx;
     const rect = this.canvas.getBoundingClientRect();
     const width = rect.width;
-    const scale = FONT_PX / this.shaper.font.unitsPerEm;
-    const maxLineWidth = width - MARGIN * 2;
+    const maxLineWidth = width - CHROME.marginPx * 2;
     const now = performance.now();
 
     ctx.clearRect(0, 0, width, rect.height);
@@ -136,7 +173,6 @@ export class PressRenderer {
     const last = tokens[tokens.length - 1];
     const trailingSeparator = last === ' ' || last === '\n';
     const paragraphs = splitParagraphs(tokens);
-    const spaceAdvance = FONT_PX * 0.32;
 
     let lineOffset = 0;
     let caret: { x: number; y: number } | null = null;
@@ -148,8 +184,8 @@ export class PressRenderer {
         return this.shapeWord(w.letters, !live);
       });
       const flow = flowWords(
-        shapedWords.map((s) => s.totalAdvance * scale),
-        spaceAdvance,
+        shapedWords.map((s) => s.totalAdvance * this.m.scale),
+        this.m.spaceAdvancePx,
         maxLineWidth,
       );
 
@@ -157,8 +193,8 @@ export class PressRenderer {
         const shaped = shapedWords[wi]!;
         const slot = flow[wi]!;
         const live = isLastParagraph && !trailingSeparator && wi === words.length - 1;
-        const anchorX = width - MARGIN - slot.xRight;
-        const baseY = FIRST_BASELINE + (lineOffset + slot.line) * LINE_HEIGHT;
+        const anchorX = width - CHROME.marginPx - slot.xRight;
+        const baseY = this.m.firstBaseline + (lineOffset + slot.line) * this.m.lineHeight;
 
         const amberFrom = live ? Math.max(0, bufferStart - word.start) : Infinity;
 
@@ -173,7 +209,7 @@ export class PressRenderer {
         }
         let coolT = 1;
         if (cooling) {
-          const t = Math.min(1, (now - cooling.t0) / COOL_MS);
+          const t = Math.min(1, (now - cooling.t0) / MOTION.coolMs);
           coolT = this.reducedMotion ? 1 : easeOutCubic(t);
           if (t >= 1) this.cooling = null;
         }
@@ -181,7 +217,6 @@ export class PressRenderer {
         const drawn = this.drawWord(shaped, {
           anchorX,
           baseY,
-          scale,
           amberFrom,
           coolFrom: cooling ? cooling.amberFrom : Infinity,
           coolT,
@@ -191,7 +226,7 @@ export class PressRenderer {
 
         if (live) {
           const molten = amberFrom < word.letters.length;
-          caret = { x: drawn.penX, y: drawn.caretY };
+          caret = { x: drawn.penX, y: drawn.penY };
           if (molten && drawn.tickX !== null) this.drawAnchorTick(drawn.tickX, baseY);
         }
       });
@@ -200,22 +235,29 @@ export class PressRenderer {
       if (isLastParagraph && trailingSeparator) {
         const lastSlot = flow[flow.length - 1];
         const lastShaped = shapedWords[shapedWords.length - 1];
-        let x = width - MARGIN;
+        let x = width - CHROME.marginPx;
         let line = flow.length ? flow[flow.length - 1]!.line : 0;
         if (last === '\n' || !lastSlot || !lastShaped) {
-          x = width - MARGIN;
+          x = width - CHROME.marginPx;
           if (last === '\n') line = 0; // caret rendered by the next (empty) paragraph pass
         } else {
-          x = width - MARGIN - lastSlot.xRight - lastShaped.totalAdvance * scale - spaceAdvance;
-          if (x < MARGIN) {
-            x = width - MARGIN;
+          x =
+            width -
+            CHROME.marginPx -
+            lastSlot.xRight -
+            lastShaped.totalAdvance * this.m.scale -
+            this.m.spaceAdvancePx;
+          if (x < CHROME.marginPx) {
+            x = width - CHROME.marginPx;
             line++;
           }
         }
-        if (last !== '\n') caret = { x, y: FIRST_BASELINE + (lineOffset + line) * LINE_HEIGHT };
+        if (last !== '\n') {
+          caret = { x, y: this.m.firstBaseline + (lineOffset + line) * this.m.lineHeight };
+        }
       }
       if (isLastParagraph && words.length === 0) {
-        caret = { x: width - MARGIN, y: FIRST_BASELINE + lineOffset * LINE_HEIGHT };
+        caret = { x: width - CHROME.marginPx, y: this.m.firstBaseline + lineOffset * this.m.lineHeight };
       }
 
       const linesUsed = flow.length ? flow[flow.length - 1]!.line + 1 : 1;
@@ -247,8 +289,7 @@ export class PressRenderer {
     opts: {
       anchorX: number;
       baseY: number;
-      scale: number;
-      /** Word-relative clusters at/after this index are molten (amber, hanging). */
+      /** Word-relative clusters at/after this index are molten (amber). */
       amberFrom: number;
       /** Clusters at/after this index (but before amberFrom) are cooling. */
       coolFrom: number;
@@ -257,27 +298,30 @@ export class PressRenderer {
       tweenPrefix: string | null;
       now: number;
     },
-  ): { penX: number; caretY: number; tickX: number | null } {
+  ): { penX: number; penY: number; tickX: number | null } {
     const ctx = this.ctx;
+    const scale = this.m.scale;
     const { glyphs } = shaped;
     const occ = new Map<number, number>();
 
     // One rigid frame: every cursive chain roots its newest glyph at dy=0, so the
     // shaped output is already pen-anchored — the caret rides the input line and
     // earlier glyphs climb as the cascade grows. No per-segment shifts: the font's
-    // kern and cursive geometry are co-designed and must share one frame.
+    // kern and cursive geometry are co-designed and must share one frame (Law 2).
 
-    let caretY = opts.baseY;
     let tickX: number | null = null;
     let cursor = opts.anchorX;
+    // The newest base glyph's untweened draw position — the pen measurement source.
+    let newestBase: { gid: number; x: number; y: number } | null = null;
     // Walk the visual-order run from its right edge leftward.
     for (let k = glyphs.length - 1; k >= 0; k--) {
       const g = glyphs[k]!;
       const molten = g.cluster >= opts.amberFrom;
       if (molten && tickX === null) tickX = cursor;
-      cursor -= g.xAdvance * opts.scale;
-      let x = cursor + g.xOffset * opts.scale;
-      let y = opts.baseY - g.yOffset * opts.scale;
+      cursor -= g.xAdvance * scale;
+      let x = cursor + g.xOffset * scale;
+      let y = opts.baseY - g.yOffset * scale;
+      if (!this.shaper.isMark(g.gid)) newestBase = { gid: g.gid, x, y };
       let alpha = 1;
       if (opts.tweenPrefix && !this.reducedMotion) {
         const n = occ.get(g.cluster) ?? 0;
@@ -288,31 +332,38 @@ export class PressRenderer {
         alpha = tweened.alpha;
       }
       const color = molten
-        ? rgb(AMBER)
+        ? rgb(PALETTE.amber)
         : g.cluster >= opts.coolFrom
-          ? mix(AMBER, INK, opts.coolT)
-          : rgb(INK);
-      const path = this.shaper.font.glyphs.get(g.gid).getPath(x, y, FONT_PX);
+          ? mix(PALETTE.amber, PALETTE.ink, opts.coolT)
+          : rgb(PALETTE.ink);
+      const path = this.shaper.font.glyphs.get(g.gid).getPath(x, y, CHROME.fontPx);
       ctx.save();
       ctx.globalAlpha = alpha;
       if (molten) {
-        ctx.shadowColor = 'rgba(229, 169, 79, 0.35)';
-        ctx.shadowBlur = 14;
+        ctx.shadowColor = PALETTE.glow;
+        ctx.shadowBlur = PALETTE.glowBlurPx;
       }
       path.fill = color;
       path.draw(ctx);
       ctx.restore();
     }
 
-    // Caret rides the pen line: the exit height of the last base glyph, not its dots.
-    for (let k = 0; k < glyphs.length; k++) {
-      const g = glyphs[k]!;
-      if (!this.shaper.isMark(g.gid)) {
-        caretY = opts.baseY - g.yOffset * opts.scale;
-        break;
+    // Measured pen point: the newest base glyph's cursive exit anchor composed with
+    // its draw position (font y-up → canvas y-down). Closed forms carry no exit
+    // anchor — the pen has left the glyph — so the advance edge on its baseline is
+    // the fallback, by construction rather than approximation.
+    let penX = cursor;
+    let penY = opts.baseY;
+    if (newestBase) {
+      const exit = this.shaper.cursiveExit(newestBase.gid);
+      if (exit) {
+        penX = newestBase.x + exit.x * scale;
+        penY = newestBase.y - exit.y * scale;
+      } else {
+        penY = newestBase.y;
       }
     }
-    return { penX: cursor, caretY, tickX };
+    return { penX, penY, tickX };
   }
 
   /** Slide a glyph toward its target with a slight bounce; fade it in on arrival. */
@@ -320,9 +371,12 @@ export class PressRenderer {
     this.frameTouched.add(key);
     let tw = this.tweens.get(key);
     if (!tw) {
-      tw = { x, y, fromX: x, fromY: y - 12, t0: now, born: now };
+      tw = { x, y, fromX: x, fromY: y - MOTION.entranceDropPx, t0: now, born: now };
       this.tweens.set(key, tw);
-    } else if (Math.abs(tw.x - x) > 0.25 || Math.abs(tw.y - y) > 0.25) {
+    } else if (
+      Math.abs(tw.x - x) > MOTION.targetEpsilonPx ||
+      Math.abs(tw.y - y) > MOTION.targetEpsilonPx
+    ) {
       const cur = tweenPos(tw, now);
       tw.fromX = cur.x;
       tw.fromY = cur.y;
@@ -331,33 +385,42 @@ export class PressRenderer {
       tw.t0 = now;
     }
     const pos = tweenPos(tw, now);
-    const alpha = easeOutCubic(Math.min(1, (now - tw.born) / ENTRANCE_MS));
+    const alpha = easeOutCubic(Math.min(1, (now - tw.born) / MOTION.entranceMs));
     return { x: pos.x, y: pos.y, alpha };
   }
 
   private drawCaret(x: number, y: number, now: number): void {
     const ctx = this.ctx;
-    const pulse = this.reducedMotion ? 1 : 0.55 + 0.45 * Math.abs(Math.sin(now / 480));
+    const pulse = this.reducedMotion
+      ? 1
+      : MOTION.caretPulseFloor +
+        MOTION.caretPulseAmplitude * Math.abs(Math.sin(now / MOTION.caretPulsePeriodMs));
     ctx.save();
     ctx.globalAlpha = pulse;
-    ctx.fillStyle = rgb(AMBER);
-    ctx.fillRect(x - 1.5, y - FONT_PX * 0.85, 3, FONT_PX * 1.05);
+    ctx.fillStyle = rgb(PALETTE.amber);
+    // The caret spans the font's measured em box around the pen point.
+    ctx.fillRect(
+      x - CHROME.caretWidthPx / 2,
+      y - this.m.ascentPx,
+      CHROME.caretWidthPx,
+      this.m.caretHeightPx,
+    );
     ctx.restore();
   }
 
   private drawAnchorTick(x: number, baseY: number): void {
     const ctx = this.ctx;
     ctx.save();
-    ctx.strokeStyle = ANCHOR_TICK;
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = PALETTE.anchorTick;
+    ctx.lineWidth = CHROME.tickWidthPx;
     ctx.beginPath();
-    ctx.moveTo(x, baseY + 6);
-    ctx.lineTo(x, baseY + 16);
+    ctx.moveTo(x, baseY + CHROME.tickTopPx);
+    ctx.lineTo(x, baseY + CHROME.tickBottomPx);
     ctx.stroke();
-    ctx.setLineDash([1, 5]);
-    ctx.strokeStyle = GUIDE;
+    ctx.setLineDash([...CHROME.guideDash]);
+    ctx.strokeStyle = PALETTE.guide;
     ctx.beginPath();
-    ctx.moveTo(MARGIN, baseY);
+    ctx.moveTo(CHROME.marginPx, baseY);
     ctx.lineTo(x, baseY);
     ctx.stroke();
     ctx.restore();
@@ -366,23 +429,25 @@ export class PressRenderer {
   private drawHint(width: number): void {
     const ctx = this.ctx;
     ctx.save();
-    ctx.fillStyle = 'rgba(141, 131, 113, 0.8)';
-    ctx.font = `26px "Aref Ruqaa", serif`;
+    ctx.fillStyle = PALETTE.hint;
+    ctx.font = `${CHROME.hintArabicPx}px "Aref Ruqaa", serif`;
     ctx.textAlign = 'right';
     ctx.direction = 'rtl';
-    ctx.fillText('اكتب هنا', width - MARGIN, FIRST_BASELINE);
-    ctx.font = '12px "DM Mono", monospace';
+    ctx.fillText('اكتب هنا', width - CHROME.marginPx, this.m.firstBaseline);
+    ctx.font = `${CHROME.hintMonoPx}px "DM Mono", monospace`;
     ctx.direction = 'ltr';
     ctx.textAlign = 'left';
-    ctx.fillText('type here — or use the keys below', MARGIN, FIRST_BASELINE);
+    ctx.fillText('type here — or use the keys below', CHROME.marginPx, this.m.firstBaseline);
     ctx.restore();
   }
 
   /** Lines never render off-canvas: the element grows with content (CSS px). */
   private growCanvas(totalLines: number): void {
-    const needed = Math.ceil(FIRST_BASELINE + (totalLines - 1) * LINE_HEIGHT + FONT_PX * 1.4);
-    const desired = Math.max(MIN_CANVAS_PX, needed);
-    const current = parseFloat(this.canvas.style.height) || MIN_CANVAS_PX;
+    const needed = Math.ceil(
+      this.m.firstBaseline + (totalLines - 1) * this.m.lineHeight + this.m.descentPx + CHROME.marginPx,
+    );
+    const desired = Math.max(CHROME.minCanvasPx, needed);
+    const current = parseFloat(this.canvas.style.height) || CHROME.minCanvasPx;
     if (Math.abs(desired - current) > 1) {
       this.canvas.style.height = `${desired}px`;
     }
@@ -400,7 +465,7 @@ function mix(a: { r: number; g: number; b: number }, b: { r: number; g: number; 
 
 /** Ease-out with a small overshoot — the settle-with-a-bounce. */
 function easeOutBack(t: number): number {
-  const c1 = 1.20158;
+  const c1 = MOTION.easeBackOvershoot;
   const c3 = c1 + 1;
   return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
 }
@@ -410,7 +475,7 @@ function easeOutCubic(t: number): number {
 }
 
 function tweenPos(tw: GlyphTween, now: number): { x: number; y: number } {
-  const t = Math.min(1, (now - tw.t0) / TWEEN_MS);
+  const t = Math.min(1, (now - tw.t0) / MOTION.tweenMs);
   const e = easeOutBack(t);
   return { x: tw.fromX + (tw.x - tw.fromX) * e, y: tw.fromY + (tw.y - tw.fromY) * e };
 }

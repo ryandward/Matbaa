@@ -3,6 +3,9 @@ import type { GlyphItem } from './buffer';
 import type { GdefTable } from './gdef';
 import { matchChainAt, type ChainSpec, type SkipFn } from './match';
 
+/* Spec: GSUB single-substitution delta arithmetic is modulo 2^16. */
+const GID_MASK = 0xffff;
+
 /* ---- Evaluators over opentype.js's parsed GSUB structures ---- */
 
 interface OtCoverage {
@@ -161,7 +164,7 @@ export class GsubEngine {
         case 'single1': {
           const ci = st.coverage.index(item.gid);
           if (ci === -1) break;
-          item.gid = (item.gid + st.delta) & 0xffff;
+          item.gid = (item.gid + st.delta) & GID_MASK;
           return i + 1;
         }
         case 'single2': {
@@ -253,7 +256,7 @@ export class GsubEngine {
         if (st.kind === 'single1') {
           const ci = st.coverage.index(item.gid);
           if (ci !== -1) {
-            item.gid = (item.gid + st.delta) & 0xffff;
+            item.gid = (item.gid + st.delta) & GID_MASK;
             break;
           }
         } else if (st.kind === 'single2') {

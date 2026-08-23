@@ -2,6 +2,7 @@ import './style.css';
 import { loadRuqaa } from './font/loader';
 import { EditorState } from './ime/editor';
 import { PressRenderer } from './render/canvas';
+import { RISE_BUDGET } from './render/metrics';
 import { DebugPanel } from './ui/debug';
 import { attachPhysicalKeyboard, buildScreenKeyboard } from './ui/keyboard';
 
@@ -13,6 +14,12 @@ async function main(): Promise<void> {
 
     const editor = new EditorState();
     const textarea = document.getElementById('eager-pane') as HTMLTextAreaElement;
+    // Both presses share one derived line-advance rule: em span × (1 + RISE_BUDGET),
+    // measured from the font (see src/render/metrics.ts). No hand-written line-height.
+    const f = shaper.font;
+    textarea.style.lineHeight = String(
+      ((f.ascender - f.descender) / f.unitsPerEm) * (1 + RISE_BUDGET),
+    );
     const canvas = document.getElementById('lazy-pane') as HTMLCanvasElement;
     const debugRoot = document.getElementById('debug')!;
     const keyboardRoot = document.getElementById('keyboard')!;

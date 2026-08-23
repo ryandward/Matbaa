@@ -39,11 +39,15 @@ export class Reader {
   }
 }
 
+/* SFNT magic numbers (Spec): TrueType outlines / 'OTTO' for CFF. */
+const SFNT_VERSION_TRUETYPE = 0x00010000;
+const SFNT_VERSION_OTTO = 0x4f54544f;
+
 export function sfntTableOffset(bytes: ArrayBuffer, tag: string): number | null {
   const view = new DataView(bytes);
   const r = new Reader(view, 0);
   const sfntVersion = r.u32();
-  if (sfntVersion !== 0x00010000 && sfntVersion !== 0x4f54544f) return null;
+  if (sfntVersion !== SFNT_VERSION_TRUETYPE && sfntVersion !== SFNT_VERSION_OTTO) return null;
   const numTables = r.u16();
   r.pos = 12;
   for (let i = 0; i < numTables; i++) {
@@ -85,6 +89,10 @@ export class Coverage {
   }
   has(gid: number): boolean {
     return this.map.has(gid);
+  }
+  /** Read-only enumeration of [gid, coverageIndex] pairs. */
+  entries(): IterableIterator<[number, number]> {
+    return this.map.entries();
   }
 }
 
@@ -144,16 +152,26 @@ export interface ValueRecord {
   yAdvance: number;
 }
 
+/* OpenType ValueFormat bits (Spec). Device offsets are consumed but ignored (unhinted). */
+const VF_X_PLACEMENT = 0x0001;
+const VF_Y_PLACEMENT = 0x0002;
+const VF_X_ADVANCE = 0x0004;
+const VF_Y_ADVANCE = 0x0008;
+const VF_X_PLACEMENT_DEVICE = 0x0010;
+const VF_Y_PLACEMENT_DEVICE = 0x0020;
+const VF_X_ADVANCE_DEVICE = 0x0040;
+const VF_Y_ADVANCE_DEVICE = 0x0080;
+
 export function parseValueRecord(r: Reader, valueFormat: number): ValueRecord {
   const v: ValueRecord = { xPlacement: 0, yPlacement: 0, xAdvance: 0, yAdvance: 0 };
-  if (valueFormat & 0x0001) v.xPlacement = r.i16();
-  if (valueFormat & 0x0002) v.yPlacement = r.i16();
-  if (valueFormat & 0x0004) v.xAdvance = r.i16();
-  if (valueFormat & 0x0008) v.yAdvance = r.i16();
-  if (valueFormat & 0x0010) r.u16();
-  if (valueFormat & 0x0020) r.u16();
-  if (valueFormat & 0x0040) r.u16();
-  if (valueFormat & 0x0080) r.u16();
+  if (valueFormat & VF_X_PLACEMENT) v.xPlacement = r.i16();
+  if (valueFormat & VF_Y_PLACEMENT) v.yPlacement = r.i16();
+  if (valueFormat & VF_X_ADVANCE) v.xAdvance = r.i16();
+  if (valueFormat & VF_Y_ADVANCE) v.yAdvance = r.i16();
+  if (valueFormat & VF_X_PLACEMENT_DEVICE) r.u16();
+  if (valueFormat & VF_Y_PLACEMENT_DEVICE) r.u16();
+  if (valueFormat & VF_X_ADVANCE_DEVICE) r.u16();
+  if (valueFormat & VF_Y_ADVANCE_DEVICE) r.u16();
   return v;
 }
 
